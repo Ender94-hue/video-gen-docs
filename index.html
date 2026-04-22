@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Video Generator - Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .progress-bar {
+            transition: width 0.5s ease-in-out;
+        }
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+    <div class="max-w-2xl w-full bg-slate-800 p-8 rounded-2xl shadow-2xl border border-slate-700">
+        <h1 class="text-3xl font-bold mb-2 text-center bg-gradient-to-r from-blue-400 to-purple-500 bg-clip-text text-transparent">
+            Generador de Video Dinámico
+        </h1>
+        <p class="text-slate-400 text-center mb-8">Impulsado por Hugging Face API & FastAPI</p>
+
+        <div class="space-y-6">
+            <div>
+                <label class="block text-sm font-medium mb-2">Prompt de Video (Sé descriptivo)</label>
+                <textarea id="prompt" rows="3" 
+                    class="w-full p-4 bg-slate-900 border border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none text-white"
+                    placeholder="Ej: Un astronauta bailando en Marte con luces de neón..."></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium mb-2">Número de Clips (Stitching)</label>
+                    <select id="num_clips" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl text-white">
+                        <option value="2">2 Clips (~10 seg)</option>
+                        <option value="3" selected>3 Clips (~15 seg)</option>
+                        <option value="4">4 Clips (~20 seg)</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button id="generateBtn" 
+                        class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl transition-all transform hover:scale-105 disabled:opacity-50 disabled:scale-100">
+                        Generar Video
+                    </button>
+                </div>
+            </div>
+
+            <!-- Progress Section -->
+            <div id="progressSection" class="hidden space-y-4 border-t border-slate-700 pt-6">
+                <div class="flex justify-between text-sm">
+                    <span id="statusMessage">Iniciando...</span>
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="w-full bg-slate-900 rounded-full h-4 overflow-hidden">
+                    <div id="progressBar" class="progress-bar bg-gradient-to-r from-blue-500 to-purple-600 h-full w-0"></div>
+                </div>
+            </div>
+
+            <!-- Result Section -->
+            <div id="resultSection" class="hidden text-center space-y-4 border-t border-slate-700 pt-6">
+                <p class="text-green-400 font-medium">¡Tu video está listo!</p>
+                <a id="downloadBtn" href="#" 
+                    class="inline-block bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-8 rounded-xl transition-all">
+                    Descargar Video Final
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-8 text-slate-500 text-sm">
+        Desarrollado con ❤️ para laptops de bajos recursos
+    </footer>
+
+    <script>
+        const generateBtn = document.getElementById('generateBtn');
+        const promptInput = document.getElementById('prompt');
+        const numClipsInput = document.getElementById('num_clips');
+        const progressSection = document.getElementById('progressSection');
+        const progressBar = document.getElementById('progressBar');
+        const progressPercent = document.getElementById('progressPercent');
+        const statusMessage = document.getElementById('statusMessage');
+        const resultSection = document.getElementById('resultSection');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        let pollInterval;
+
+        generateBtn.addEventListener('click', async () => {
+            const prompt = promptInput.value.trim();
+            if (!prompt) return alert('Por favor ingresa un prompt');
+
+            // Reset UI
+            generateBtn.disabled = true;
+            progressSection.classList.remove('hidden');
+            resultSection.classList.add('hidden');
+            progressBar.style.width = '0%';
+            progressPercent.innerText = '0%';
+            statusMessage.innerText = 'Enviando solicitud...';
+
+            try {
+                const response = await fetch('/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ 
+                        prompt: prompt,
+                        num_clips: parseInt(numClipsInput.value)
+                    })
+                });
+
+                const data = await response.json();
+                startPolling(data.task_id);
+            } catch (error) {
+                alert('Error al iniciar la generación');
+                generateBtn.disabled = false;
+            }
+        });
+
+        function startPolling(taskId) {
+            pollInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`/status/${taskId}`);
+                    const data = await response.json();
+
+                    progressBar.style.width = `${data.progress}%`;
+                    progressPercent.innerText = `${data.progress}%`;
+                    statusMessage.innerText = data.message;
+
+                    if (data.status === 'completed') {
+                        clearInterval(pollInterval);
+                        generateBtn.disabled = false;
+                        resultSection.classList.remove('hidden');
+                        downloadBtn.href = data.result_url;
+                    } else if (data.status === 'failed') {
+                        clearInterval(pollInterval);
+                        generateBtn.disabled = false;
+                        alert('La generación falló: ' + data.message);
+                    }
+                } catch (error) {
+                    console.error('Error polling status:', error);
+                }
+            }, 2000);
+        }
+    </script>
+</body>
+</html>
